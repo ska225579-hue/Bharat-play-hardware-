@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Panel — Bharat Play & Hardware</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { background: #f3f4f6; margin: 0; padding: 16px; color: #1f2937; }
+    .container { max-width: 600px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    h1 { text-align: center; color: #4a0e17; font-size: 1.5rem; margin-bottom: 16px; }
+    label { display: block; font-weight: 600; margin-top: 12px; margin-bottom: 4px; font-size: 0.92rem; }
+    input[type="text"], input[type="file"] { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.95rem; }
+    button { width: 100%; margin-top: 16px; padding: 12px; background: #4a0e17; color: #fff; border: none; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer; }
+    button:disabled { background: #9ca3af; }
+    #status { margin-top: 12px; text-align: center; font-weight: 600; font-size: 0.92rem; }
+    .list { margin-top: 24px; border-top: 1px solid #e5e7eb; padding-top: 16px; }
+    .item { display: flex; align-items: center; gap: 12px; background: #f9fafb; padding: 10px; border-radius: 8px; margin-bottom: 10px; border: 1px solid #e5e7eb; }
+    .item img { width: 60px; height: 60px; object-fit: cover; border-radius: 6px; }
+    .item-info { flex: 1; }
+    .item-info h4 { margin: 0 0 4px; font-size: 0.95rem; }
+    .item-info p { margin: 0; font-size: 0.85rem; color: #7a1624; font-weight: 600; }
+    .del-btn { width: auto; margin: 0; padding: 6px 12px; background: #dc2626; font-size: 0.82rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Bharat Play & Hardware — Admin</h1>
+    <form id="uploadForm">
+      <label>Product Name *</label>
+      <input type="text" id="prodName" placeholder="e.g. Greenply 18mm Plywood" required />
+
+      <label>Price (Optional)</label>
+      <input type="text" id="prodPrice" placeholder="e.g. ₹120 / sq.ft" />
+
+      <label>Select Photo *</label>
+      <input type="file" id="prodPhoto" accept="image/*" required />
+
+      <button type="submit" id="uploadBtn">Upload Product</button>
+    </form>
+    <div id="status"></div>
+
+    <div class="list">
+      <h3>Uploaded Products</h3>
+      <div id="productList">Loading...</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, push, onValue, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyD2DTFExhBZIHlYEM_rZKqPcyuTMdVo_e4",
+      authDomain: "bharat-play-hardware.firebaseapp.com",
+      databaseURL: "https://bharat-play-hardware-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "bharat-play-hardware",
+      storageBucket: "bharat-play-hardware.firebasestorage.app",
+      messagingSenderId: "155128244933",
+      appId: "1:155128244933:web:2b69ed158cd9cc64295eac"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const productsRef = ref(db, "products");
+
+    const form = document.getElementById("uploadForm");
+    const status = document.getElementById("status");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const listEl = document.getElementById("productList");
+
+    function compressImage(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = (e) => {
+          const img = new Image();
+          img.src = e.target.result;
+          img.onload = () => {
+            const canvas = document.createElement("canvas");
+            const maxW = 800;
+            const scale = Math.min(1, maxW / img.width);
+            canvas.width = img.width * scale;
+            canvas.height = img.height * scale;
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", 0.72));
+          };
+        };
+      });
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("prodName").value.trim();
+      const price = document.getElementById("prodPrice").value.trim();
+      const file = document.getElementById("prodPhoto").files[0];
+      if (!name || !file) return;
+
+      uploadBtn.disabled = true;
+      status.style.color = "#4a0e17";
+      status.textContent = "Uploading...";
+
+      try {
+        const imageData = await compressImage(file);
+        await push(productsRef, { name, price, imageUrl: imageData, createdAt: Date.now() });
+        status.style.color = "#15803d";
+        status.textContent = "Product upload ho gaya!";
+        form.reset();
+      } catch (err) {
+        status.style.color = "#dc2626";
+        status.textContent = "Error: " + err.message;
+      } finally {
+        uploadBtn.disabled = false;
+      }
+    });
+
+    onValue(productsRef, (snapshot) => {
+      listEl.innerHTML = "";
+      const data = snapshot.val();
+      if (!data) {
+        listEl.textContent = "Abhi koi product nahi hai.";
+        return;
+      }
+      Object.keys(data).forEach((key) => {
+        const p = data[key];
+        const div = document.createElement("div");
+        div.className = "item";
+        div.innerHTML = `
+          <img src="${p.imageUrl || ''}" alt="${p.name || ''}" />
+          <div class="item-info">
+            <h4>${p.name || 'Product'}</h4>
+            <p>${p.price || ''}</p>
+          </div>
+          <button class="del-btn" data-id="${key}">Delete</button>
+        `;
+        div.querySelector(".del-btn").addEventListener("click", () => {
+          if (confirm("Ye product delete karein?")) {
+            remove(ref(db, "products/" + key));
+          }
+        });
+        listEl.appendChild(div);
+      });
+    });
+  </script>
+</body>
+</html>
